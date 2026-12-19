@@ -1,0 +1,53 @@
+name: build
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '0 4 * * 1'   # weekly Mon 04:00 UTC — pulls base-image security updates
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - context: anytype
+            image: anytype
+            version: '0.5.4'
+          - context: graphify-mcp
+            image: graphify-mcp
+            version: '0.9.128'
+          - context: code-review-graph
+            image: code-review-graph
+            version: '2.4.0'
+          - context: agent-toolchain
+            image: agent-toolchain
+            version: 'latest'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Image metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
+          tags: |
+            type=raw,value=${{ matrix.version }}
+            type=sha,format=short,prefix=sha-
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
